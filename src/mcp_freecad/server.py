@@ -130,6 +130,43 @@ def doc_export_2d(
     )
 
 
+@mcp.tool()
+def doc_render(
+    path: str,
+    out_path: str,
+    view: Literal["iso", "front", "back", "top", "bottom", "left", "right"] = "iso",
+    width: int = 1200,
+    height: int = 900,
+) -> dict[str, Any]:
+    """Gera uma imagem .png da peça ou montagem, sem tela: para conferir a forma com os olhos.
+
+    Aceita os mesmos formatos de doc_inspect. O modelo aparece inteiro, sem perspectiva,
+    sobre fundo claro, com uma cor por objeto (paleta fixa; as cores do arquivo não são
+    lidas), silhueta e arestas das faces contornadas (malha tem a silhueta, sem contorno
+    entre triângulos). `front` olha de -Y, `right` de +X, `top` de +Z. `width` e `height`
+    em pixels, de 64 a 4096. Para medidas use doc_inspect.
+    """
+
+    def run() -> dict[str, Any]:
+        if not (64 <= width <= 4096 and 64 <= height <= 4096):
+            raise InvalidArgument("width e height devem estar entre 64 e 4096")
+        src, dst = check_path(path, False), check_path(out_path, True)
+        if dst.suffix.lower() != ".png":
+            raise InvalidArgument(f"a saída de doc_render deve ser .png: {dst}")
+        return freecad_cmd.run_job(
+            "render",
+            {
+                "path": str(src),
+                "out_path": str(dst),
+                "view": view,
+                "width": width,
+                "height": height,
+            },
+        )
+
+    return _guard(run)
+
+
 # --- Escape hatch ----------------------------------------------------------
 
 

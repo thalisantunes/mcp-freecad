@@ -23,7 +23,9 @@ Cada tool grava um **job JSON** (`op`, `args`, `result_path`), roda
 a 5–900 s) e lê o **result JSON** que o runner gravou.
 
 - `runner.py` é um arquivo do pacote executado **dentro** do Python do FreeCAD. Usa só
-  stdlib e módulos do FreeCAD e nunca importa o resto do pacote.
+  stdlib e módulos do FreeCAD e nunca importa o resto do pacote. A exceção é o
+  `doc_render`: o runner carrega o irmão `render_png.py` pelo caminho do arquivo, e ele
+  usa `numpy`, que vem com o FreeCAD do AppImage (ver abaixo).
 - O resultado vai só por arquivo. O runner captura tudo e grava `{"ok": true, ...}` ou
   `{"ok": false, "error": ...}`. Sem `result.json` a execução falhou (`MF-RUN-1`),
   mesmo com rc=0; o final de stderr e stdout, sem ANSI, vai na mensagem.
@@ -34,6 +36,12 @@ a 5–900 s) e lê o **result JSON** que o runner gravou.
   Chamadas concorrentes não compartilham nada.
 - `part_run_script` é a válvula de escape: expõe o Python do FreeCAD inteiro em vez de
   tentar cobrir a API com tools.
+
+**Imagem (`doc_render`).** Sem GUI o FreeCAD não tem renderizador garantido: o offscreen
+do VTK e do Coin depende do OpenGL do sistema, e o `mplot3d` do matplotlib ordena mal
+faces que se cruzam. O runner tessela as formas e `render_png.py` (carregado por ele, com
+as mesmas regras) rasteriza com z-buffer em `numpy` e grava o PNG com `zlib`. `numpy` é a
+única dependência além da stdlib e dos módulos do FreeCAD.
 
 ## Consequências
 

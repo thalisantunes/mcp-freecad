@@ -19,7 +19,7 @@ Definida no [ADR 0001](docs/adr/0001-freecadcmd-headless.md):
 `src/mcp_freecad/runner.py` roda no Python do FreeCAD (3.11 no AppImage), não no do
 servidor:
 
-- Só stdlib e módulos do FreeCAD. Não importa `mcp`, pydantic nem o resto do pacote.
+- Só stdlib e módulos do FreeCAD (exceção: `render_png.py` usa o `numpy` do FreeCAD). Não importa `mcp`, pydantic nem o resto do pacote.
 - O freecadcmd o executa com `__name__` diferente de `__main__`: o `main(...)` é
   chamado no nível do módulo, no fim do arquivo.
 - Falha esperada (entrada inválida) é `UserError`: vai sem traceback. O resto vira

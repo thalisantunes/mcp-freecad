@@ -1,5 +1,10 @@
 # Changelog
 
+## Não lançado
+
+- Tool `doc_render`: imagem PNG de peça ou montagem, sem tela, em sete vistas. Exige
+  `numpy` no Python do FreeCAD.
+
 ## 0.1.0 — 2026-10-16
 
 Primeira versão.
