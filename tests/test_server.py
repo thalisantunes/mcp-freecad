@@ -101,6 +101,46 @@ def test_doc_export_2d_defaults(echo):
     assert (args["mode"], args["axis"], args["offset"]) == ("projection", "z", 0.0)
 
 
+def test_doc_render_builds_job_with_defaults(echo):
+    model = echo / "m.step"
+    model.write_text("x")
+    out = echo / "m.png"
+    assert server.doc_render(str(model), str(out)) == {
+        "op": "render",
+        "args": {
+            "path": str(model),
+            "out_path": str(out),
+            "view": "iso",
+            "width": 1200,
+            "height": 900,
+        },
+    }
+
+
+@pytest.mark.parametrize(
+    "name, kwargs",
+    [
+        ("m.jpg", {}),
+        ("m.png", {"width": 63}),
+        ("m.png", {"height": 4097}),
+    ],
+)
+def test_doc_render_rejects_bad_arguments(echo, name, kwargs):
+    model = echo / "m.step"
+    model.write_text("x")
+    result = server.doc_render(str(model), str(echo / name), **kwargs)
+    assert result["error"].startswith("[MF-ARG-1]")
+
+
+def test_doc_render_denies_paths_outside_the_sandbox(echo, outside, tmp_path):
+    inside = echo / "m.step"
+    inside.write_text("x")
+    denied_input = server.doc_render(str(outside / "m.step"), str(echo / "o.png"))
+    assert denied_input["error"].startswith("[MF-PATH-1]")
+    denied_output = server.doc_render(str(inside), str(tmp_path / "saida_fora" / "o.png"))
+    assert denied_output["error"].startswith("[MF-PATH-1]")
+
+
 def test_part_run_script_creates_out_dir_and_forwards_script(echo):
     out_dir = echo / "a" / "b"
     result = server.part_run_script("print(1)", str(out_dir))

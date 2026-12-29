@@ -14,7 +14,14 @@ from mcp_freecad.errors import FreecadNotFound
 from mcp_freecad.freecad_cmd import resolve_cmd
 
 ROOT = Path(__file__).resolve().parents[1]
-TOOLS = {"freecad_version", "doc_inspect", "doc_export", "doc_export_2d", "part_run_script"}
+TOOLS = {
+    "freecad_version",
+    "doc_inspect",
+    "doc_export",
+    "doc_export_2d",
+    "doc_render",
+    "part_run_script",
+}
 
 pytestmark = pytest.mark.skipif(shutil.which("uv") is None, reason="uv não encontrado")
 
@@ -28,7 +35,7 @@ def _session():
     return stdio_client(params)
 
 
-async def test_server_lists_the_five_tools():
+async def test_server_lists_the_six_tools():
     with anyio.fail_after(60):
         async with _session() as (read, write), ClientSession(read, write) as session:
             await session.initialize()
@@ -40,6 +47,9 @@ async def test_server_lists_the_five_tools():
     assert schema["doc_export"]["required"] == ["path", "out_path"]
     assert schema["doc_export_2d"]["required"] == ["path", "out_path"]
     assert schema["part_run_script"]["required"] == ["script", "out_dir"]
+    assert schema["doc_render"]["required"] == ["path", "out_path"]
+    views = ["iso", "front", "back", "top", "bottom", "left", "right"]
+    assert schema["doc_render"]["properties"]["view"]["enum"] == views
     props = schema["doc_export_2d"]["properties"]
     assert props["mode"]["enum"] == ["section", "projection"]
     assert props["axis"]["enum"] == ["x", "y", "z"]

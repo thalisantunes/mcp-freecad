@@ -1,6 +1,7 @@
 """Runner do mcp-freecad. Roda DENTRO do Python do freecadcmd, não do Python do servidor.
 
-Por isso usa só stdlib e módulos do FreeCAD e não importa nada do resto do pacote.
+Por isso usa só stdlib e módulos do FreeCAD e não importa nada do resto do pacote, salvo o
+irmão render_png.py (mesmas regras), carregado pelo caminho do arquivo.
 Uso: freecadcmd runner.py job.json, com job = {"op": ..., "args": {...}, "result_path": ...}.
 
 O resultado vai por arquivo JSON porque o stdout do freecadcmd é poluído (banner,
@@ -9,6 +10,7 @@ capturado e vira {"ok": false, "error": ...}; o rc só reforça o status.
 """
 
 import contextlib
+import importlib.util
 import io
 import json
 import math
@@ -175,6 +177,34 @@ def _tessellate(objs, linear, angular):
     )
 
 
+def _render_parts(kind, src):
+    """(vértices, triângulos, ids de face) de cada objeto, no espaço global."""
+    if kind == "mesh":
+        verts, tris = src.Topology
+        return [([tuple(v) for v in verts], tris, [0] * len(tris))] if tris else []
+    import MeshPart
+
+    objs = _pick(src, None)
+    bb = FreeCAD.BoundBox()
+    for o in objs:
+        bb.add(_shape(o).BoundBox)
+    deflection = max(bb.DiagonalLength / 2000, 1e-4)  # abaixo de um pixel em 1200 px
+    parts = []
+    for obj in objs:
+        verts, tris, ids = [], [], []
+        for number, face in enumerate(_shape(obj).Faces):
+            # face.tessellate() refina sem limite em peça curva pequena: toro de R1 passa de 120 s
+            points, triangles = MeshPart.meshFromShape(
+                Shape=face, LinearDeflection=deflection, AngularDeflection=0.5, Relative=False
+            ).Topology
+            tris += [[i + len(verts) for i in t] for t in triangles]
+            ids += [number] * len(triangles)
+            verts += [tuple(p) for p in points]
+        if tris:
+            parts.append((verts, tris, ids))
+    return parts
+
+
 def _to_view(shape, axis, offset):
     """Leva o modelo para a vista de `axis` com o plano `axis=offset` em Z'=0."""
     normal, rows = _VIEWS[axis]
@@ -323,6 +353,25 @@ def op_export_2d(args):
     return {"out_path": out, "bytes": _size(out), "wires": len(edges)}
 
 
+def op_render(args):
+    out = args["out_path"]
+    try:
+        import numpy  # noqa: F401
+    except ImportError:
+        raise UserError("doc_render precisa do numpy no Python do FreeCAD") from None
+    # Pelo caminho: pôr a pasta do pacote no sys.path exporia errors.py, paths.py etc.
+    spec = importlib.util.spec_from_file_location(
+        "mcp_freecad_render", os.path.join(os.path.dirname(__file__), "render_png.py")
+    )
+    render_png = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(render_png)
+    parts = _render_parts(*_load(args["path"]))
+    if not parts:
+        raise UserError("nada para desenhar: o modelo não tem faces")
+    render_png.draw(parts, args["view"], args["width"], args["height"], out)
+    return {"out_path": out, "bytes": _size(out)}
+
+
 def _written_since(root, since_ns):
     """Arquivos de `root` criados ou alterados desde `since_ns`, numa varredura só.
 
@@ -396,6 +445,7 @@ OPS = {
     "inspect": op_inspect,
     "export": op_export,
     "export_2d": op_export_2d,
+    "render": op_render,
     "run_script": op_run_script,
 }
 

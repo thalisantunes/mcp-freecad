@@ -2,7 +2,7 @@
 
 Servidor MCP que dá ao agente (Claude Code, Claude Desktop e outros clientes MCP)
 acesso ao FreeCAD **sem interface gráfica**: inspecionar um modelo, converter entre
-formatos CAD e de malha, tirar perfis 2D para corte a laser e rodar scripts Python do
+formatos CAD e de malha, gerar uma imagem PNG, tirar perfis 2D para corte a laser e rodar scripts Python do
 FreeCAD. Toda operação roda no `freecadcmd`, o FreeCAD de linha de comando, então
 funciona em servidor e em CI, sem o FreeCAD aberto. Linux e macOS.
 
@@ -168,11 +168,12 @@ são sempre mm.
 | `doc_inspect` | `path` | |
 | `doc_export` | `path`, `out_path` | `objects` (todos), `linear_deflection` (0.1), `angular_deflection_deg` (28.6) |
 | `doc_export_2d` | `path`, `out_path` | `mode` (`projection`), `axis` (`z`), `offset` (0), `objects` (todos) |
+| `doc_render` | `path`, `out_path` | `view` (`iso`), `width` (1200), `height` (900) |
 | `part_run_script` | `script`, `out_dir` | `timeout_s` (120, ou `MCP_FREECAD_TIMEOUT_S`) |
 
 Formatos de entrada: `.FCStd`, `.step`/`.stp`, `.iges`/`.igs` e `.brep` em todas as tools de
-documento. As malhas `.stl`, `.obj`, `.3mf` e `.ply` valem em `doc_inspect` e `doc_export`,
-mas não em `doc_export_2d`.
+documento. As malhas `.stl`, `.obj`, `.3mf` e `.ply` valem em `doc_inspect`, `doc_export` e
+`doc_render`, mas não em `doc_export_2d`.
 
 ### `freecad_version`
 
@@ -273,6 +274,31 @@ Perfil 2D em `.svg` ou `.dxf`, em mm.
 - Exige sólido ou documento; malha não é aceita.
 
 Retorna `out_path`, `bytes` e `wires` (contornos no `section`, arestas na `projection`).
+
+### `doc_render`
+
+Imagem `.png` da peça ou montagem, sem tela, para conferir a forma com os olhos.
+
+```json
+{ "path": "~/projetos/caixa.step", "out_path": "~/projetos/caixa.png", "view": "iso" }
+```
+
+- `view`: `iso`, `front` (olha de -Y), `back`, `top` (de +Z), `bottom`, `left` e `right`
+  (de +X). Sem perspectiva e sem espelhar.
+- `width` e `height` de 64 a 4096 px. O modelo aparece inteiro, na proporção, com margem
+  pequena sobre fundo claro.
+- Cada objeto ganha uma cor de uma paleta fixa de 8 (as cores do arquivo não são lidas) e
+  a silhueta e as arestas das faces são contornadas. Malha sai numa cor só, com a silhueta
+  e sem contorno entre triângulos.
+- Detalhe mais fino que um pixel (chapa ou arame de perfil) sai como um traço. Onde peças
+  têm faces coplanares sobrepostas, vale a cor do primeiro objeto.
+- Curvas saem em facetas visíveis: a malha é grossa de propósito, para peça com muitos furos
+  não demorar. As faixas são do desenho, não da peça.
+- Se a gravação falhar, o PNG que já existia continua como estava.
+- O desenho é feito em `numpy`, o que vem no Python do FreeCAD do AppImage; numa
+  instalação sem ele a tool devolve `MF-OP-1`.
+
+Retorna `out_path` e `bytes`.
 
 ### `part_run_script`
 
@@ -378,7 +404,9 @@ O servidor também respeita `TMPDIR` para os arquivos de job.
 
 ## Limitações
 
-- **Sem render PNG headless.** Use `doc_export_2d` em modo `projection` como preview.
+- **`doc_render` é uma conferência visual, não um render:** sem perspectiva, transparência,
+  sombra projetada ou cores do arquivo, e sempre com o modelo inteiro (não há `objects` nem
+  zoom). Objetos ocultos na GUI aparecem.
 - **Projeção:** o desenho tem arestas visíveis e silhueta, sem linhas ocultas. Em vista
   lateral de cilindros o círculo visto de borda sai como spline degenerada, com
   sobreposição. Para corte a laser use sempre `section`.
@@ -412,9 +440,10 @@ MCP por stdio com o cliente do SDK.
 
 ```
 src/mcp_freecad/
-  server.py       as 5 tools e _guard()
+  server.py       as 6 tools e _guard()
   freecad_cmd.py  descoberta do binário, job JSON, subprocess e timeout
   runner.py       roda DENTRO do freecadcmd; só stdlib e módulos do FreeCAD
+  render_png.py   rasterizador e PNG do doc_render, carregado pelo runner
   paths.py        validação de caminhos
   errors.py       erros MF-<área>-<n>
 docs/adr/         decisões de arquitetura
